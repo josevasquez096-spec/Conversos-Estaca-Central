@@ -163,6 +163,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--hecho);outline-o
 .chip.aviso .caja svg{opacity:1;stroke:#fff}
 .chip:focus-visible{outline:2px solid var(--tinta);outline-offset:2px}
 .chip.na{opacity:.5;cursor:default}
+/* La nota lleva su propio color: ni verde de hecho ni naranja de motivo. */
+.chip.nota{background:#EFEBF6;border-color:#B4A9D2;color:#4B4077;max-width:250px}
+.chip.nota .caja{border:none;background:none;width:auto;height:auto;font-size:11px;line-height:1;color:#6B5CA5}
+.chip.nota .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 select.motivo{font-family:var(--cuerpo);font-size:12px;color:var(--tinta-suave);background:var(--superficie);
   border:1px dashed var(--linea-fuerte);border-radius:99px;padding:5px 9px;max-width:200px;cursor:pointer}
 select.motivo.puesto{border-style:solid;border-color:#D9B58A;background:var(--alerta-claro);color:var(--alerta);font-weight:500}
@@ -306,7 +310,7 @@ let estado = {personas: []};
 let tab = 'panel';
 let busca = '';
 let soloPend = false;
-let filtros = {genero:'', tramo:'', motivo:''};
+let filtros = {genero:'', tramo:'', motivo:'', hf:''};
 let guardando = null;
 
 /* ---------- Utilidades ---------- */
@@ -372,6 +376,20 @@ const EDAD_TEMPLO = 12;
 const SOLO_TEMPLO = ['recomendacion','nombreHF'];
 const menorDeTemplo = p => { const e = edadDe(p); return e !== '' && e < EDAD_TEMPLO; };
 const aplica = (p,k) => !(SOLO_TEMPLO.includes(k) && menorDeTemplo(p));
+const HF_FILTRO = [
+  {k:'aplica', et:'Le aplica',  full:`Tienen ${EDAD_TEMPLO} años o más, así que les toca llevar un nombre al templo`},
+  {k:'falta',  et:'Le falta',   full:'Les aplica y todavía no han registrado el primer nombre'},
+  {k:'hecho',  et:'Ya lo tiene', full:'Ya registraron su primer nombre en Historia Familiar'},
+  {k:'na',     et:'No le aplica', full:`Menores de ${EDAD_TEMPLO} años`}
+];
+const pasaHF = p => { const ap = aplica(p,'nombreHF');
+  switch(filtros.hf){
+    case 'aplica': return ap;
+    case 'falta':  return ap && !p.nombreHF;
+    case 'hecho':  return ap && !!p.nombreHF;
+    case 'na':     return !ap;
+    default:       return true;
+  }};
 const pasosDe = p => PASOS.filter(s=>aplica(p,s.k));
 const hecho = (p,k) => !aplica(p,k) ? false
   : k==='recomendacion' ? tieneRec(p) : k==='llamamiento' ? tieneLlam(p) : !!p[k];
@@ -382,11 +400,12 @@ const tramoDe = p => { const e=edadDe(p); if(e==='') return ''; const t=TRAMOS.f
 const generoDe = p => (p.genero==='H'||p.genero==='M') ? p.genero : (p.sacerdocio ? 'H' : '');
 const pasa = p => (!filtros.genero || generoDe(p)===filtros.genero)
                && (!filtros.tramo  || tramoDe(p)===filtros.tramo)
-               && (!filtros.motivo || (filtros.motivo==='ninguno' ? !p.motivo : p.motivo===filtros.motivo));
+               && (!filtros.motivo || (filtros.motivo==='ninguno' ? !p.motivo : p.motivo===filtros.motivo))
+               && pasaHF(p);
 const motivoDe = p => MOTIVOS.find(m=>m.k===p.motivo) || null;
 const textoMotivo = p => { const m=motivoDe(p); if(!m) return '';
   return m.k==='otro' && p.motivoNota ? p.motivoNota : m.full; };
-const hayFiltro = () => !!(filtros.genero || filtros.tramo || filtros.motivo);
+const hayFiltro = () => !!(filtros.genero || filtros.tramo || filtros.motivo || filtros.hf);
 const conversos = () => estado.personas.filter(pasa);
 const DIAS_NUEVO = 14;
 const esNuevo = p => p.agregado && (Date.now() - Date.parse(p.agregado)) < DIAS_NUEVO*864e5;
@@ -654,6 +673,11 @@ function filtrosHTML(){
         <option value="ninguno" ${filtros.motivo==='ninguno'?'selected':''}>Sin motivo</option>
         ${MOTIVOS.map(o=>`<option value="${o.k}" ${filtros.motivo===o.k?'selected':''}>${esc(o.et)}</option>`).join('')}
       </select></div>
+    <div class="fgrupo"><span class="et">Nombre en HF</span>
+      <select class="motivo${filtros.hf?' puesto':''}" data-fsel="hf" aria-label="Filtrar por el nombre en Historia Familiar">
+        <option value="" ${!filtros.hf?'selected':''}>Todos</option>
+        ${HF_FILTRO.map(o=>`<option value="${o.k}" ${filtros.hf===o.k?'selected':''} title="${esc(o.full)}">${esc(o.et)}</option>`).join('')}
+      </select></div>
     ${hayFiltro() ? `<span class="filtro-activo">Filtro activo<button data-limpiar="1" title="Quitar los filtros" aria-label="Quitar los filtros">×</button></span>` : ''}
   </div>`;
 }
@@ -811,6 +835,9 @@ function filaHTML(p){
   const sac = aplicaSac(p)
     ? `<button class="chip" aria-pressed="${tieneSac(p)}" data-abrir="${p.id}" title="Sacerdocio: ${esc(p.sacerdocio)}"><span class="caja">${check}</span>${esc(tieneSac(p)?p.sacerdocio:'Sin ordenar')}</button>`
     : `<button class="chip na" data-abrir="${p.id}" title="Sin registro de sacerdocio"><span class="caja"></span>Sacerdocio —</button>`;
+  const nota = p.notas && p.notas.trim()
+    ? `<button class="chip nota" data-abrir="${p.id}" title="Nota: ${esc(p.notas)}">
+        <span class="caja">✎</span><span class="t">${esc(p.notas)}</span></button>` : '';
   const m = motivoDe(p);
   const motivo = `<select class="motivo${m?' puesto':''}" data-motivo="${p.id}" aria-label="Motivo de lo que falta"
       title="${m ? esc(textoMotivo(p)) : 'Por qué le falta lo que le falta'}">
@@ -822,7 +849,7 @@ function filaHTML(p){
       <div class="nom">${esc(corto(p))}${esNuevo(p)?' <span class="etiqueta nuevo">Añadido recientemente</span>':''}</div>
       <div class="meta">Confirmación ${fechaCorta(p.confirmacion)}${edadDe(p)!==''?' · '+edadDe(p)+' años':''} · ${n} de ${dePasos}${tieneLlam(p)?' · '+esc(p.llamamiento):''}${p.motivo==='otro'&&p.motivoNota?' · '+esc(p.motivoNota):''}</div>
     </div>
-    <div class="cintas">${chips}${sac}${motivo}</div>
+    <div class="cintas">${chips}${sac}${nota}${motivo}</div>
     <button class="abrir" data-abrir="${p.id}" title="Abrir ficha" aria-label="Abrir ficha de ${esc(corto(p))}">›</button>
   </div>`;
 }
@@ -831,7 +858,11 @@ function filaHTML(p){
 function hojaHTML(titulo){
   const f = new Date().toLocaleDateString('es-DO',{day:'numeric',month:'long',year:'numeric'});
   const filtro = [filtros.genero && (GENEROS.find(g=>g.k===filtros.genero)||{}).et,
-                  filtros.tramo  && (TRAMOS.find(t=>t.k===filtros.tramo)||{}).et].filter(Boolean).join(' · ');
+                  filtros.tramo  && (TRAMOS.find(t=>t.k===filtros.tramo)||{}).et,
+                  filtros.motivo && (filtros.motivo==='ninguno' ? 'Sin motivo'
+                                    : (MOTIVOS.find(m=>m.k===filtros.motivo)||{}).et),
+                  filtros.hf && 'Nombre en HF: ' + ((HF_FILTRO.find(o=>o.k===filtros.hf)||{}).et||'')
+                 ].filter(Boolean).join(' · ');
   return `<h1>${esc(titulo)}</h1>
     <p>Estaca Central · Conversos del último año · Impreso el ${esc(f)}${filtro?' · Filtro: '+esc(filtro):''}</p>`;
 }
@@ -1251,7 +1282,7 @@ function pintar(){
     pintar();
   });
   panel.querySelectorAll('[data-fsel]').forEach(s=> s.onchange = ()=>{ filtros[s.dataset.fsel]=s.value; pintar(); });
-  panel.querySelectorAll('[data-limpiar]').forEach(b=> b.onclick = ()=>{ filtros={genero:'',tramo:'',motivo:''}; pintar(); });
+  panel.querySelectorAll('[data-limpiar]').forEach(b=> b.onclick = ()=>{ filtros={genero:'',tramo:'',motivo:'',hf:''}; pintar(); });
   panel.querySelectorAll('[data-imprimir]').forEach(b=> b.onclick = ()=> imprimir(b.dataset.imprimir));
   panel.querySelectorAll('[data-csv]').forEach(b=> b.onclick = descargarCSV);
   panel.querySelectorAll('[data-registro]').forEach(b=> b.onclick = verRegistro);
