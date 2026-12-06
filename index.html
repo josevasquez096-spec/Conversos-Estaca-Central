@@ -310,6 +310,7 @@ let estado = {personas: []};
 let tab = 'panel';
 let busca = '';
 let soloPend = false;
+let soloNota = false;
 let filtros = {genero:'', tramo:'', motivo:'', hf:''};
 let guardando = null;
 
@@ -798,11 +799,13 @@ function unidadHTML(u, imprimir){
   L = L.filter(pasa);
   if(busca) L = L.filter(p=>(corto(p)+' '+p.nombre).toLowerCase().includes(busca.toLowerCase()));
   if(soloPend) L = L.filter(p=>puntaje(p)<pasosDe(p).length);
+  if(soloNota) L = L.filter(p=>(p.notas||'').trim());
   L.sort((a,b)=> (b.confirmacion||'').localeCompare(a.confirmacion||'') || a.nombre.localeCompare(b.nombre,'es'));
 
   let h = resumenHTML(L, u) + (imprimir ? '' : filtrosHTML() + `<div class="tools">
     <input class="buscar" type="text" id="q" placeholder="Buscar por nombre" value="${esc(busca)}" aria-label="Buscar por nombre">
     <label class="toggle-filtro"><input type="checkbox" id="pend" ${soloPend?'checked':''}> Solo con algo pendiente</label>
+    <label class="toggle-filtro"><input type="checkbox" id="nota" ${soloNota?'checked':''}> Solo con nota</label>
     <button class="btn primario" data-nuevo="${esc(u)}">Añadir converso</button>
     <button class="btn" data-imprimir="${esc(u)}">Imprimir esta unidad</button>
   </div>`);
@@ -861,7 +864,10 @@ function hojaHTML(titulo){
                   filtros.tramo  && (TRAMOS.find(t=>t.k===filtros.tramo)||{}).et,
                   filtros.motivo && (filtros.motivo==='ninguno' ? 'Sin motivo'
                                     : (MOTIVOS.find(m=>m.k===filtros.motivo)||{}).et),
-                  filtros.hf && 'Nombre en HF: ' + ((HF_FILTRO.find(o=>o.k===filtros.hf)||{}).et||'')
+                  filtros.hf && 'Nombre en HF: ' + ((HF_FILTRO.find(o=>o.k===filtros.hf)||{}).et||''),
+                  soloPend && 'Solo con algo pendiente',
+                  soloNota && 'Solo con nota',
+                  busca   && `Buscando «${busca}»`
                  ].filter(Boolean).join(' · ');
   return `<h1>${esc(titulo)}</h1>
     <p>Estaca Central · Conversos del último año · Impreso el ${esc(f)}${filtro?' · Filtro: '+esc(filtro):''}</p>`;
@@ -1294,6 +1300,8 @@ function pintar(){
   if(q) q.oninput = ()=>{ busca = q.value; const pos = q.selectionStart; pintar(); const q2=document.getElementById('q'); if(q2){q2.focus(); q2.setSelectionRange(pos,pos);} };
   const pd = document.getElementById('pend');
   if(pd) pd.onchange = ()=>{ soloPend = pd.checked; pintar(); };
+  const nt = document.getElementById('nota');
+  if(nt) nt.onchange = ()=>{ soloNota = nt.checked; pintar(); };
 }
 
 document.getElementById('velo').onclick = e => { if(e.target.id==='velo') e.currentTarget.classList.remove('abierto'); };
